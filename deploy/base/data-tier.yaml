@@ -188,11 +188,17 @@ spec:
             - "sh"
             - "-c"
             - |
+              ulimit -n 65536 2>/dev/null || true
               rm -rf /var/lib/mysql/*
-              mariadb-install-db --user=mysql --datadir=/var/lib/mysql
-              mariadbd --user=mysql --datadir=/var/lib/mysql --bind-address=0.0.0.0 --skip-grant-tables &
-              sleep 5
-              mariadb -e "
+              mkdir -p /run/mysqld /var/lib/mysql
+              chown -R mysql:mysql /run/mysqld /var/lib/mysql
+              timeout -s KILL 8 mariadb-install-db --user=mysql --datadir=/var/lib/mysql --auth-root-authentication-method=normal --skip-test-db || true
+              mariadbd --user=mysql --datadir=/var/lib/mysql --bind-address=0.0.0.0 --port=3306 --skip-grant-tables &
+              for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+                mariadb --protocol=tcp -h 127.0.0.1 -P 3306 -e "SELECT 1" >/dev/null 2>&1 && break
+                sleep 1
+              done
+              mariadb --protocol=tcp -h 127.0.0.1 -P 3306 -e "
                 CREATE DATABASE IF NOT EXISTS catalog;
                 USE catalog;
                 CREATE TABLE IF NOT EXISTS movies (
@@ -222,6 +228,7 @@ spec:
                   ('MOV-011', 'Parasite', 'Bong Joon-ho', 'Drama / Thriller', 2019, 8.5),
                   ('MOV-012', 'Oppenheimer', 'Christopher Nolan', 'Biography / Drama', 2023, 8.9);
               "
+              echo "MariaDB catalog ready on port 3306"
               wait
           ports:
             - containerPort: 3306
