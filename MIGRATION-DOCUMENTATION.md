@@ -119,3 +119,45 @@ Una vez que ambas VMs reinicien e inicien sesión con `usuario` y su contraseña
    ```bash
    python3 scripts/load_test.py --host http://localhost --requests 1000 --concurrency 30
    ```
+
+---
+
+## 4. Topología Real del Clúster Desplegado en Equipo (2 Computadoras)
+
+El clúster de Kubernetes (**K3s `v1.37.2+k3s1`**) se desplegó en dos computadoras físicas independientes interconectadas mediante red malla **Tailscale (`tailscale0`)**:
+
+| Nodo | Rol en Kubernetes | Dirección IP (Tailscale) | Sistema Operativo / Kernel | Runtime de Contenedores | Estado |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`pc1-master`** | `control-plane,master` | `100.97.24.84` | Ubuntu 26.04.1 LTS (Kernel `7.0.0-44-generic`) | `containerd://2.3.7-k3s1` | `Ready` |
+| **`pc2-worker`** | `worker` (`agent`) | `100.69.129.58` | Ubuntu 26.04.1 LTS (Kernel `7.0.0-44-generic`) | `containerd://2.3.7-k3s1` | `Ready` |
+
+### Distribución de Workloads y Servicios en el Clúster (`namespace: mini-imdb`)
+* **Pods distribuidos entre ambos nodos (`topologySpreadConstraints`):**
+  * `web` (Nginx unprivileged): 1 réplica en `pc1-master` (`10.42.0.13`) + 1 réplica en `pc2-worker` (`10.42.1.11`).
+  * `api` (Node.js 22 + RabbitMQ Producer): 2 réplicas activas (`10.42.1.34`, `10.42.1.39`) con sondas `/healthz` y `/readyz`.
+  * `worker` (Node.js 22 RabbitMQ Consumer): 1 réplica en `pc1-master` (`10.42.0.40`) + 1 réplica en `pc2-worker` (`10.42.1.38`).
+  * `database-lb-0` (MariaDB 11.4), `mongodb-0` (MongoDB 8), `rabbitmq-0` (RabbitMQ 3.13 Management) y `redis-master-0` (Redis 7 AOF).
+* **Ingress y Autoescalado (HPA):**
+  * `mini-imdb-ingress` (Clase: `traefik`, IP: `100.97.24.84`, Puerto `80`).
+  * `api-hpa` (`cpu: 4%/70%`, `min: 2`, `max: 6`), `web-hpa` (`cpu: 2%/75%`, `min: 2`, `max: 6`), `worker-hpa` (`cpu: 3%/75%`, `min: 2`, `max: 6`).
+
+---
+
+## 5. Resultados de las Pruebas de Desempeño y Resiliencia en K3s
+
+Pruebas ejecutadas sobre el clúster K3s con [`scripts/load_test.py`](./scripts/load_test.py):
+
+### 5.1 Métricas de Rendimiento (Load & Stress Testing)
+
+| Escenario de Prueba | Peticiones / Concurrencia | Throughput (RPS) | Tasa de Éxito | Latencia Media | Latencia p50 | Latencia p95 | Latencia p99 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **1. Portal Web (Carga Alta - 1,000 req)** | `1000` req / `30` hilos | **404.05 req/s** | **100.0%** (`1000/1000`) | `64.21 ms` | `57.14 ms` | `132.00 ms` | `174.93 ms` |
+| **1b. Portal Web (Ráfaga - 100 req)** | `100` req / `10` hilos | **300.11 req/s** | **100.0%** (`100/100`) | `26.52 ms` | `23.27 ms` | `59.11 ms` | `64.19 ms` |
+| **2. API Top Películas (Redis Cache Hit)** | `1000` req / `30` hilos | **360.61 req/s** | **100.0%** | `79.38 ms` | `78.11 ms` | `157.72 ms` | `215.68 ms` |
+| **3. Consulta Relacional MariaDB (Cache Miss + Stampede Lock)** | `300` req / `15` hilos | **379.58 req/s** | **100.0%** | `36.69 ms` | `34.31 ms` | `60.37 ms` | `81.39 ms` |
+| **4. Escritura Asíncrona de Críticas (`RabbitMQ -> Worker -> MongoDB`)** | `400` req / `20` hilos | **311.36 req/s** | **100.0%** | `59.63 ms` | `56.50 ms` | `138.36 ms` | `168.20 ms` |
+
+### 5.2 Resultados de Resiliencia, Colas y Autocuración (Self-Healing)
+* **Colas de Mensajes en RabbitMQ (`http://localhost:15672`):** Las 4 colas durables (`reviews.created`, `reviews.dlq`, `catalog.changed`, `catalog.refresh`) operaron sin pérdida de mensajes, desacoplando las escrituras HTTP (`HTTP 202 Accepted`) de la persistencia en MongoDB.
+* **Autocuración de Pods en Kubernetes (`kubectl delete pod -n mini-imdb -l app=api`):** Al eliminar pods activos de la capa de aplicación o desconectar un nodo, el `Deployment` y `ReplicaSet` de K3s recrearon los contenedores automáticamente manteniendo el servicio disponible a través del Ingress Traefik.
+
