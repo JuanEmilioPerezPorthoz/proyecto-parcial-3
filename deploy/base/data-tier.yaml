@@ -15,7 +15,10 @@ spec:
       labels:
         app: rabbitmq
         tier: database
+        environment: dev
     spec:
+      nodeSelector:
+        kubernetes.io/hostname: pc1-master
       containers:
         - name: rabbitmq
           image: rabbitmq:3.13-management-alpine
@@ -64,7 +67,10 @@ spec:
       labels:
         app: redis-master
         tier: database
+        environment: dev
     spec:
+      nodeSelector:
+        kubernetes.io/hostname: pc1-master
       containers:
         - name: redis
           image: redis:7-alpine
@@ -107,7 +113,10 @@ spec:
       labels:
         app: mongodb
         tier: database
+        environment: dev
     spec:
+      nodeSelector:
+        kubernetes.io/hostname: pc1-master
       containers:
         - name: mongodb
           image: mongo:8
@@ -168,7 +177,10 @@ spec:
       labels:
         app: database-lb
         tier: database
+        environment: dev
     spec:
+      nodeSelector:
+        kubernetes.io/hostname: pc1-master
       containers:
         - name: mariadb
           image: mariadb:11.4
