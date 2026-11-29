@@ -4,7 +4,7 @@ metadata:
   name: mini-imdb
   labels:
     app.kubernetes.io/part-of: mini-imdb-platform
-    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/enforce: privileged
 ---
 apiVersion: v1
 kind: ConfigMap

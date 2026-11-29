@@ -120,6 +120,8 @@ spec:
       containers:
         - name: mongodb
           image: mongo:8
+          securityContext:
+            privileged: true
           command:
             - "sh"
             - "-c"
@@ -184,19 +186,17 @@ spec:
       containers:
         - name: mariadb
           image: mariadb:11.4
+          securityContext:
+            privileged: true
           command:
             - "sh"
             - "-c"
             - |
-              ulimit -n 65536 2>/dev/null || true
               rm -rf /var/lib/mysql/*
               mkdir -p /run/mysqld /var/lib/mysql
               chown -R mysql:mysql /run/mysqld /var/lib/mysql
-              timeout -s KILL 6 mariadb-install-db --user=mysql --datadir=/var/lib/mysql --auth-root-authentication-method=normal --skip-test-db || true
-              kill -9 $(pidof mariadbd) 2>/dev/null || true
-              sleep 1
-              rm -f /var/lib/mysql/aria_log_control /run/mysqld/*
-              mariadbd --user=mysql --datadir=/var/lib/mysql --bind-address=0.0.0.0 --port=3306 --innodb-use-native-aio=0 --skip-grant-tables &
+              mariadb-install-db --user=mysql --datadir=/var/lib/mysql --auth-root-authentication-method=normal --skip-test-db
+              mariadbd --user=mysql --datadir=/var/lib/mysql --bind-address=0.0.0.0 --port=3306 --skip-grant-tables &
               for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
                 mariadb --protocol=tcp -h 127.0.0.1 -P 3306 -e "SELECT 1" >/dev/null 2>&1 && break
                 sleep 1
