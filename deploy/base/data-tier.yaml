@@ -111,6 +111,14 @@ spec:
       containers:
         - name: mongodb
           image: mongo:8
+          command:
+            - "sh"
+            - "-c"
+            - |
+              mongod --bind_ip_all &
+              sleep 4
+              mongosh --quiet --eval 'try { db.getSiblingDB("admin").createUser({user: process.env.MONGO_INITDB_ROOT_USERNAME, pwd: process.env.MONGO_INITDB_ROOT_PASSWORD, roles:[{role:"root",db:"admin"}]}) } catch(e) {}'
+              wait
           ports:
             - containerPort: 27017
           env:
