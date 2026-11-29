@@ -1,7 +1,7 @@
 variable "kubeconfig_path" {
   description = "Ruta al archivo kubeconfig del clúster K3s"
   type        = string
-  default     = "~/.kube/config"
+  default     = "/etc/rancher/k3s/k3s.yaml"
 }
 
 variable "environment" {
@@ -17,13 +17,13 @@ variable "namespace" {
 }
 
 variable "node1_hostname" {
-  description = "Nombre de host de la Computadora 1 (K3s Server / Master)"
+  description = "Nombre de host de la Computadora 1 (K3s Server / Control-Plane)"
   type        = string
   default     = "pc1-master"
 }
 
 variable "node1_ip" {
-  description = "IP LAN o Tailscale de la Computadora 1"
+  description = "IP Tailscale de la Computadora 1 (pc1-master)"
   type        = string
   default     = "100.97.24.84"
 }
@@ -35,7 +35,7 @@ variable "node2_hostname" {
 }
 
 variable "node2_ip" {
-  description = "IP LAN o Tailscale de la Computadora 2"
+  description = "IP Tailscale de la Computadora 2 (pc2-worker)"
   type        = string
   default     = "100.69.129.58"
 }

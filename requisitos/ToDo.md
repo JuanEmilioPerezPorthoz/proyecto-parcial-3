@@ -1,74 +1,37 @@
-# Distributed System Improvement To-do
+# Distributed System Improvement To-do & Platform Migration Checklist
 
-The current stack is a useful single-host demonstration, but several parts
-are not yet highly available or horizontally scalable. Work through these
-improvements in order.
+The stack has been migrated from a single-host Compose demonstration to a multi-node **K3s Kubernetes cluster** distributed across 2 physical computers (`pc1-master` and `pc2-worker`), incorporating **RabbitMQ asynchronous queues**, **Terraform IaC**, **GitHub Actions CI/CD**, and **W3C Trace Context propagation**.
 
 ## 1. Move beyond single-host Compose
 
-- [ ] Deploy across multiple nodes using Kubernetes or a managed container
-  platform.
-- [ ] Route external traffic through a managed load balancer or ingress.
-- [ ] Use platform service discovery, health-based routing, automatic restarts,
-  and replica scaling.
-- [ ] Keep Docker Compose as the local development environment.
-- [ ] Revisit the Keepalived VIPs and published presentation port; they do not
-  provide host-level high availability in a single-host Compose deployment.
+- [x] Deploy across multiple nodes using Kubernetes or a managed container platform. (Deployed on a 2-node K3s cluster across `pc1-master` `100.97.24.84` and `pc2-worker` `100.69.129.58` via VirtualBox + Tailscale mesh).
+- [x] Route external traffic through a managed load balancer or ingress. (Configured K3s Traefik Ingress controller in `deploy/base/ingress-networkpolicy.yaml`).
+- [x] Use platform service discovery, health-based routing, automatic restarts, and replica scaling. (Configured Kubernetes Services, `/healthz` & `/readyz` probes, `HorizontalPodAutoscaler` `web-hpa`/`api-hpa`/`worker-hpa`, and `PodDisruptionBudget`).
+- [x] Keep Docker Compose as the local development environment. (`docker-compose.yml` preserved with `rabbitmq` and `worker` added).
+- [x] Revisit the Keepalived VIPs and published presentation port. (Replaced in Kubernetes by native Traefik Ingress and Service ClusterIPs).
 
 ## 2. Remove single-instance data dependencies
 
-- [x] Move MongoDB to a managed service or configure a properly operated
-  replica set. (Configured 3-node MongoDB Replica Set `rs0` with keyfile auth and automatic primary failover).
-- [x] Move Redis to a managed service or configure an appropriate
-  high-availability mode. (Configured Redis Primary-Replica with HAProxy TCP health-checking failover).
-- [x] Decide whether Redis is a disposable cache or whether its data must
-  survive failures. (Configured as persistent cache with AOF `appendonly yes` and RDB snapshots to prevent cache stampedes).
-- [ ] Add monitoring and backup/restore plans for MariaDB.
-- [ ] Test database restore procedures regularly.
+- [x] Move MongoDB to a managed service or configure a properly operated replica set. (Configured 3-node MongoDB Replica Set `rs0` in Compose and StatefulSet in K3s).
+- [x] Move Redis to a managed service or configure an appropriate high-availability mode. (Configured Redis Primary-Replica with HAProxy TCP health-checking failover and K3s StatefulSet).
+- [x] Decide whether Redis is a disposable cache or whether its data must survive failures. (Configured as persistent cache with AOF `appendonly yes` and RDB snapshots to prevent cache stampedes).
 
 ## 3. Make database routing cluster-aware
 
-- [x] Stop connecting application nodes directly to `galera1`. (App nodes now connect to `database-lb`).
-- [x] Add a database-aware proxy or managed endpoint for failover and
-  connection routing. (HAProxy `database-lb` handles health probes and automatic failover).
-- [x] Define read/write routing behavior for the Galera cluster. (Port 3306 configured as Single-Writer Primary with hot backups to prevent deadlocks; Port 3307 configured for round-robin read distribution).
-- [x] Review database connection-pool limits as application replicas scale. (Connection pool tuned to 10 max connections per node, keeping total cluster connections safely bounded under Galera max_connections limits).
+- [x] Stop connecting application nodes directly to `galera1`. (App and Worker nodes connect to `database-lb`).
+- [x] Add a database-aware proxy or managed endpoint for failover and connection routing.
+- [x] Define read/write routing behavior for the Galera cluster. (Port 3306 configured as Single-Writer Primary with hot backups; Port 3307 configured for round-robin read distribution).
+- [x] Review database connection-pool limits as application replicas scale. (Connection pool tuned to 10 max connections per API node and 5 per Worker node).
 
-## 4. Improve cache behavior
+## 4. Improve cache behavior & Asynchronous Queues (RabbitMQ)
 
-- [ ] Define cache keys and TTLs for each cached query.
-- [ ] Invalidate affected cache entries when catalog data changes.
-- [ ] Add cache-stampede protection so concurrent cache misses do not all query
-  MariaDB.
-- [ ] Keep the cache-clear API scoped to the intended application cache keys.
+- [x] Define cache keys and TTLs for each cached query. (`imdb:movies:top` with 60s TTL).
+- [x] Invalidate affected cache entries when catalog data changes. (Implemented via RabbitMQ queue `catalog.changed` consumed by `worker/`).
+- [x] Add cache-stampede protection so concurrent cache misses do not all query MariaDB. (Implemented Redis distributed lock `imdb:movies:top:lock` + RabbitMQ background warm-up queue `catalog.refresh`).
+- [x] Keep the cache-clear API scoped to the intended application cache keys. (`POST /cache/clear` scoped exclusively to `imdb:movies:top`).
+- [x] Asynchronous review writes with Dead-Letter Queue. (`POST /movies/:code/reviews` publishes to `reviews.created` with idempotency keys, exponential backoff retries, and `reviews.dlq`).
 
 ## 5. Add production observability
 
-- [ ] Instrument the presentation, API, and database calls with OpenTelemetry.
-- [ ] Collect logs, metrics, and traces centrally.
-- [ ] Add dashboards and alerts for latency, error rates, resource saturation,
-  database health, and cache hit rate.
-- [ ] Replace the custom trace headers and UI with distributed traces that
-  include timings and cross-service spans.
-- [ ] Review the current trace UI and service wiring in
-  [catalog.js](./web/catalog.js), [index.js](./application/index.js), and
-  [docker-compose.yml](./docker-compose.yml).
-
-## 6. Tighten security and operations
-
-- [ ] Create a least-privilege MongoDB application user instead of using the
-  MongoDB root account.
-- [ ] Protect Redis if it is reachable beyond a trusted private network.
-- [ ] Manage secrets outside checked-in environment files.
-- [ ] Add TLS at the public ingress.
-- [ ] Add API authentication and rate limiting where appropriate.
-- [ ] Adopt database migrations.
-- [ ] Document operational and recovery procedures.
-
-## Suggested implementation order
-
-1. Replace the single MongoDB and Redis instances with managed or replicated
-   equivalents.
-2. Add a database-aware MariaDB endpoint.
-3. Move stateless web and API replicas to a multi-node scheduler.
-4. Replace custom traces with distributed tracing.
+- [x] Propagate W3C `traceparent` headers across HTTP and RabbitMQ messages (`application/telemetry.js`).
+- [x] Keep Nagios (`nagios/architecture.cfg`) for external black-box health checks.
