@@ -3,5 +3,6 @@ kind: Kustomization
 namespace: mini-imdb
 resources:
   - ../../base
-commonLabels:
-  environment: dev
+labels:
+  - pairs:
+      environment: dev
