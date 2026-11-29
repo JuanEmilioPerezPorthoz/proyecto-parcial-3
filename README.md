@@ -1,62 +1,14 @@
-# Implementación del Plan de Migración de Plataforma (`PLATFORM-MIGRATION-PLAN.md`): Kubernetes (K3s Multi-Nodo), Colas Asíncronas (RabbitMQ), IaC (Terraform) y CI/CD
 
-> **Sistemas Distribuidos - Migración a Kubernetes Multi-Nodo**  
+> *Sistemas Distribuidos - Proyecto parcial 3*
 > **Autores:**  
 > - Juan Emilio Perez Porthoz  
 > - Jade Mabel Juarez Arvizu  
-
----
-
-## Tabla de Contenido de los Entregables
-
-1. [ENTREGABLE 1: Documentación de la Implementación (`PLATFORM-MIGRATION-PLAN.md`)](#1-entregable-1-documentación-de-la-implementación-platform-migration-planmd)
-   - [1.1 Topología del Clúster K3s en 2 Computadoras (1 Nodo por Computadora)](#11-topología-del-clúster-k3s-en-2-computadoras-1-nodo-por-computadora)
-   - [1.2 Fase 0 y Fase 1: Imágenes No-Root, Sondas Kubernetes e IaC con Terraform](#12-fase-0-y-fase-1-imágenes-no-root-sondas-kubernetes-e-iac-con-terraform)
-   - [1.3 Fase 2: Despliegue de Workloads en Kubernetes, Traefik Ingress y Autoescalado (HPA)](#13-fase-2-despliegue-de-workloads-en-kubernetes-traefik-ingress-y-autoescalado-hpa)
-   - [1.4 Fase 3: Arquitectura Orientada a Eventos con RabbitMQ y Microservicio `worker/`](#14-fase-3-arquitectura-orientada-a-eventos-con-rabbitmq-y-microservicio-worker)
-   - [1.5 Fase 4 y Fase 6: Pipeline CI/CD (GitHub Actions) y Trazabilidad W3C](#15-fase-4-y-fase-6-pipeline-cicd-github-actions-y-trazabilidad-w3c)
-2. [ENTREGABLE 2: Estructura del Repositorio del Proyecto y Código Actualizado](#2-entregable-2-estructura-del-repositorio-del-proyecto-y-código-actualizado)
-3. [ENTREGABLE 3: Resultados de las Pruebas de Desempeño y Autocuración en Kubernetes](#3-entregable-3-resultados-de-las-pruebas-de-desempeño-y-autocuración-en-kubernetes)
-
 ---
 
 # 1. ENTREGABLE 1: Documentación de la Implementación (`PLATFORM-MIGRATION-PLAN.md`)
 
 Esta implementación migra la arquitectura de 3 capas de **Mini-IMDb** desde un entorno local de Docker Compose hacia un **clúster distribuido real de Kubernetes (`K3s`) desplegado en 2 computadoras físicas independientes** (un nodo del clúster en cada computadora del equipo), incorporando colas de mensajería asíncrona con **RabbitMQ**, un microservicio consumidor **`worker`**, Infraestructura como Código con **Terraform** y automatización **CI/CD con GitHub Actions** (optimizando el consumo de memoria RAM al omitir agentes pesados de reconciliación continua de la Fase 5).
 
-```mermaid
-flowchart LR
-    gh[GitHub Repo] -->|push / PR| gha[GitHub Actions CI/CD<br/>Validate Node.js, Terraform, Kustomize & Build Images]
-
-    subgraph k3s["Clúster K3s Multi-Nodo (2 Computadoras Físicas vía Tailscale Mesh)"]
-        subgraph pc1["Computadora 1: pc1-master (100.97.24.84) - Control Plane & Worker"]
-            ing[Traefik Ingress :80] --> web1[Pod: web Nginx]
-            api1[Pod: api Node.js]
-            worker1[Pod: worker Consumer]
-            mq[[StatefulSet: RabbitMQ]]
-            redis[(StatefulSet: Redis AOF)]
-            mariadb[(StatefulSet: MariaDB Catalog)]
-            mongo[(StatefulSet: MongoDB Reviews)]
-        end
-
-        subgraph pc2["Computadora 2: pc2-worker (100.69.129.58) - Worker Node"]
-            web2[Pod: web Nginx]
-            api2[Pod: api Node.js]
-            worker2[Pod: worker Consumer]
-        end
-
-        ing --> web2
-        web1 & web2 -->|/api/*| api1 & api2
-        api1 & api2 -->|Cache & Stampede Lock| redis
-        api1 & api2 -->|SQL Lookup| mariadb
-        api1 & api2 -->|Publish: reviews.created<br/>catalog.changed / catalog.refresh| mq
-        mq -->|Consume Prefetch=5| worker1 & worker2
-        worker1 & worker2 -->|Upsert Idempotente| mongo
-        worker1 & worker2 -->|Cache Warm-up & Invalidation| redis
-    end
-```
-
----
 
 ## 1.1 Topología del Clúster K3s en 2 Computadoras (1 Nodo por Computadora)
 
