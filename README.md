@@ -5,7 +5,7 @@
 > - Jade Mabel Juarez Arvizu  
 ---
 
-# 1. ENTREGABLE 1: Documentación de la Implementación (`PLATFORM-MIGRATION-PLAN.md`)
+# 1. ENTREGABLE 1: Documentación de la Implementación 
 
 Esta implementación migra la arquitectura de 3 capas de **Mini-IMDb** desde un entorno local de Docker Compose hacia un **clúster distribuido real de Kubernetes (`K3s`) desplegado en 2 computadoras físicas independientes** (un nodo del clúster en cada computadora del equipo), incorporando colas de mensajería asíncrona con **RabbitMQ**, un microservicio consumidor **`worker`**, Infraestructura como Código con **Terraform** y automatización **CI/CD con GitHub Actions** (optimizando el consumo de memoria RAM al omitir agentes pesados de reconciliación continua de la Fase 5).
 
@@ -119,54 +119,6 @@ Las pestañas **Channels** y **Exchanges** confirman los canales de publicación
 
 ---
 
-# 2. ENTREGABLE 2: Estructura del Repositorio del Proyecto y Código Actualizado
-
-El repositorio sigue la estructura modular propuesta en `PLATFORM-MIGRATION-PLAN.md`:
-
-```text
-├── .github/workflows/
-│   └── ci.yml                          # Fase 4: Pipeline CI/CD (Node.js, Terraform, Kustomize, Docker Build)
-├── application/
-│   ├── Dockerfile                      # Fase 0: Imagen Node 22 Alpine no-root
-│   ├── index.js                        # API REST v2.2 con /healthz, /readyz, RabbitMQ Publisher y Stampede Lock
-│   ├── init-db.js                      # Inicializador de catálogo y reseñas
-│   ├── package.json                    # Dependencias: amqplib, mongodb, mysql2, redis
-│   └── telemetry.js                    # Fase 6: Propagación de contexto de traza W3C (traceparent)
-├── worker/
-│   ├── Dockerfile                      # Fase 0/3: Imagen Node 22 Alpine no-root para consumidor de colas
-│   ├── index.js                        # Fase 3: Consumidor RabbitMQ (reviews.created, DLQ, catalog.changed/refresh)
-│   └── package.json                    # Dependencias del worker
-├── web/
-│   ├── Dockerfile                      # Fase 0: Imagen Nginx unprivileged no-root con /healthz
-│   ├── nginx-k8s.conf                  # Configuración Nginx para Service Discovery de Kubernetes (api-service:8080)
-│   ├── nginx.conf                      # Configuración Nginx para entorno local Docker Compose
-│   ├── catalog.js / catalog.css        # Frontend e inspector de trazas
-│   └── site1..3/index.html             # Vistas web
-├── deploy/
-│   ├── base/
-│   │   ├── namespace-config.yaml       # Namespace mini-imdb, ConfigMap y Secret
-│   │   ├── data-tier.yaml              # StatefulSets y Services de RabbitMQ, Redis, MongoDB y MariaDB
-│   │   ├── api-deployment.yaml         # Deployment API (topologySpreadConstraints), Service, HPA y PDB
-│   │   ├── worker-deployment.yaml      # Deployment Worker (topologySpreadConstraints) y HPA
-│   │   ├── web-deployment.yaml         # Deployment Web (topologySpreadConstraints), Service y HPA
-│   │   ├── ingress-networkpolicy.yaml  # Traefik Ingress y aislamiento de red
-│   │   └── kustomization.yaml          # Kustomize base
-│   └── overlays/dev/
-│       └── kustomization.yaml          # Overlay de desarrollo para el clúster K3s
-├── infra/terraform/
-│   ├── main.tf                         # Fase 1: Proveedores Kubernetes/Helm y recursos de clúster
-│   ├── variables.tf                    # Definición de los 2 nodos del equipo (pc1-master y pc2-worker)
-│   └── outputs.tf                      # Salidas de topología de K3s
-├── scripts/
-│   ├── load_test.py                    # Suite de pruebas de desempeño y concurrencia
-│   ├── failover_test.py                # Orquestador de pruebas de failover y disponibilidad
-│   └── chaos_monkey.py                 # Suite de Ingeniería del Caos
-├── docs/k3s_migration/                 # 15 capturas de pantalla de evidencia de la implementación en K3s
-├── MIGRATION-DOCUMENTATION.md          # Guía técnica detallada del despliegue en 2 computadoras
-└── docker-compose.yml                  # Entorno local preservado (actualizado con rabbitmq y worker)
-```
-
----
 
 # 3. ENTREGABLE 3: Resultados de las Pruebas de Desempeño y Autocuración en Kubernetes
 
