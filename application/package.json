@@ -1,12 +1,13 @@
 {
   "name": "store-catalog-api",
-  "version": "1.0.0",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "node index.js"
   },
   "dependencies": {
+    "amqplib": "^0.10.5",
     "mongodb": "^6.17.0",
     "mysql2": "^3.14.1",
     "redis": "^5.5.6"

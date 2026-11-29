@@ -1,0 +1,49 @@
+name: CI/CD Pipeline - Build, Scan & Validate K3s Manifests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate-and-build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Syntax check API and Worker
+        run: |
+          node --check application/index.js
+          node --check application/telemetry.js
+          node --check worker/index.js
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform Format & Validate
+        working-directory: infra/terraform
+        run: |
+          terraform init -backend=false
+          terraform fmt -check
+          terraform validate
+
+      - name: Validate Kubernetes Kustomize Overlays
+        run: |
+          kubectl kustomize deploy/overlays/dev > /tmp/rendered-manifests.yaml
+          head -n 40 /tmp/rendered-manifests.yaml
+
+      - name: Build Docker Images (Web, API, Worker)
+        run: |
+          docker build -t ghcr.io/tuxtter/mini-imdb-web:latest ./web
+          docker build -t ghcr.io/tuxtter/mini-imdb-api:latest ./application
+          docker build -t ghcr.io/tuxtter/mini-imdb-worker:latest ./worker

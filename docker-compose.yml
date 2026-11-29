@@ -198,6 +198,7 @@ services:
       MONGO_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD in .env}
       REDIS_HOST: database-lb
       REDIS_PORT: 6379
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
       APPLICATION_NODE: app1
     restart: unless-stopped
     depends_on:
@@ -231,6 +232,35 @@ services:
         condition: service_started
     networks:
       - application
+      - database
+
+  worker:
+    build: ./worker
+    environment:
+      <<: *application-environment
+      APPLICATION_NODE: worker1
+    restart: unless-stopped
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      database-lb:
+        condition: service_started
+    networks:
+      - database
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    ports:
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks:
       - database
 
   catalog-init:
@@ -481,6 +511,7 @@ volumes:
   mongo3-data:
   redis-master-data:
   redis-replica-data:
+  rabbitmq-data:
 
 networks:
   edge:

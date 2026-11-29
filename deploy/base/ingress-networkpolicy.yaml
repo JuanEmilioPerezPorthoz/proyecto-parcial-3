@@ -1,0 +1,40 @@
+# Reemplaza a entry-proxy + Keepalived + HAProxy usando el Ingress nativo de K3s (Traefik)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mini-imdb-ingress
+  namespace: mini-imdb
+  annotations:
+    kubernetes.io/ingress.class: traefik
+spec:
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web-service
+                port:
+                  number: 80
+---
+# NetworkPolicies para aislar las capas (Presentation -> Application -> Database/Queues)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: database-tier-isolation
+  namespace: mini-imdb
+spec:
+  podSelector:
+    matchLabels:
+      tier: database
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              tier: application
+        - podSelector:
+            matchLabels:
+              tier: worker
